@@ -1,0 +1,5 @@
+topic_id,topic,planned_finish
+T01,Reserve a studio,3
+T02,Reschedule a booking,5
+T03,Join a waitlist,To confirm
+T04,Export a booking report,Deferred

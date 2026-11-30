@@ -1,0 +1,7 @@
+topic_id,topic,release,required_feature_id
+T01,Reserve a studio,Current,F01
+T02,Reschedule a booking,Current,F01
+T02,Reschedule a booking,Current,F02
+T03,Join a waitlist,Current,F01
+T03,Join a waitlist,Current,F03
+T04,Export a booking report,Later,F04
