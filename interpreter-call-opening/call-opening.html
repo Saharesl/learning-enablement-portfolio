@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Opening an interpreted call · Sahar Eslami</title>
+  <style>
+    :root {
+      --ink: #24232a;
+      --muted: #55535c;
+      --paper: #faf8f4;
+      --panel: #ffffff;
+      --line: #c6c0c2;
+      --accent: #6d2c46;
+      --plum: #452335;
+      --focus: #17627e;
+      --font: "DM Sans", "Segoe UI", Arial, sans-serif;
+      --display: "Baskervville", Georgia, serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.5 var(--font); }
+    button { font: inherit; cursor: pointer; }
+    button:focus-visible, a:focus-visible, [tabindex="-1"]:focus-visible {
+      outline: 3px solid var(--focus); outline-offset: 4px;
+    }
+    .skip { position: absolute; top: .4rem; left: .5rem; z-index: 2; padding: .55rem 1rem; background: white; color: var(--ink); transform: translateY(-175%); }
+    .skip:focus { transform: none; }
+    .wrap { width: min(69rem, calc(100% - 4rem)); margin-inline: auto; }
+    .mast { border-bottom: 1px solid var(--line); }
+    .mast .wrap { min-height: 4.3rem; display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+    .owner { display: flex; align-items: baseline; gap: .85rem; }
+    .owner strong { font-weight: 700; letter-spacing: -.02em; }
+    .owner span { color: var(--muted); padding-left: .85rem; border-left: 1px solid var(--line); font-size: .87rem; }
+    .reset { border: 0; background: transparent; color: var(--accent); padding: .65rem .25rem; font-weight: 650; text-decoration: underline; text-underline-offset: .2em; }
+    .intro { padding: clamp(2rem, 6vw, 4.3rem) 0 1rem; }
+    .intro h1 { margin: 0; font: 500 clamp(2.4rem, 5.7vw, 4.5rem)/1.07 var(--display); letter-spacing: -.055em; }
+    .intro p { color: var(--muted); margin: .9rem 0 0; max-width: 40rem; font-size: 1.12rem; }
+    .tracker { display: flex; align-items: center; gap: .9rem; margin: 1.25rem 0 1rem; }
+    .tracker span { font-size: .86rem; font-weight: 700; }
+    progress { height: .35rem; width: 8rem; border: 0; border-radius: .3rem; background: #e3dadd; accent-color: var(--accent); }
+    progress::-webkit-progress-bar { background: #e3dadd; border-radius: .3rem; }
+    progress::-webkit-progress-value { background: var(--accent); border-radius: .3rem; }
+    progress::-moz-progress-bar { background: var(--accent); border-radius: .3rem; }
+    .layout { display: grid; grid-template-columns: minmax(0, .83fr) minmax(0, 1.17fr); gap: clamp(1.15rem, 3.5vw, 2.5rem); align-items: start; padding-bottom: 3rem; }
+    .brief { background: var(--plum); color: #fffaf8; padding: clamp(1.35rem, 3vw, 2rem); border-radius: .8rem; }
+    .call-count { margin: 0 0 .4rem; font-weight: 650; color: #f0cfdb; font-size: .84rem; }
+    .brief h2 { font: 500 clamp(1.8rem, 3vw, 2.45rem)/1.12 var(--display); letter-spacing: -.035em; margin: 0 0 1.45rem; }
+    .brief h3, .brief figcaption { color: #f3d5e0; font: 700 .85rem/1.45 var(--font); margin: 0 0 .3rem; }
+    .instructions { margin: 0; line-height: 1.55; }
+    .brief figure { margin: 1.4rem 0 0; padding: 1.2rem 0 0; border-top: 1px solid #885e72; }
+    blockquote { margin: 0; }
+    .brief blockquote { font: 500 1.13rem/1.45 var(--display); }
+    .response { min-width: 0; padding: .42rem 0; }
+    .response h2, #result h2 { font: 650 clamp(1.4rem, 3vw, 1.87rem)/1.22 var(--font); letter-spacing: -.04em; margin: 0 0 1rem; }
+    .choices { display: grid; gap: .65rem; }
+    .choice { display: flex; align-items: center; justify-content: space-between; gap: 1.2rem; width: 100%; min-height: 3.5rem; text-align: left; padding: .8rem 1rem; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: .56rem; }
+    .choice:hover { background: #f5ebef; border-color: var(--accent); }
+    .choice .arrow { font-size: 1.12rem; color: var(--accent); flex: 0 0 auto; }
+    .feedback { background: var(--panel); padding: 1.25rem 1.4rem; border-radius: .65rem; border: 1px solid var(--line); border-top: 4px solid #995826; }
+    .feedback[data-accepted="true"] { border-top-color: #387158; }
+    .feedback h2 { margin-bottom: .65rem; }
+    .choice-caption, .feedback figcaption { font-size: .82rem; font-weight: bold; color: var(--muted); margin: 0; }
+    .selected { margin: .15rem 0 .9rem; }
+    .feedback figure { margin: 0 0 .75rem; }
+    .feedback blockquote { font-family: var(--display); font-size: 1.22rem; line-height: 1.45; margin: .15rem 0; }
+    .effect { margin: .65rem 0 1.1rem; }
+    .primary { color: #fff; background: var(--accent); border: 1px solid var(--accent); border-radius: .5rem; padding: .65rem 1rem; font-weight: 650; min-height: 2.76rem; }
+    .primary:hover { background: #4d1f33; }
+    #result { max-width: 53rem; padding: .45rem 0 3rem; }
+    #summary { font-weight: 650; color: var(--accent); margin: -.3rem 0 1rem; }
+    .review-list { background: #fff; border: 1px solid var(--line); border-radius: .7rem; margin: 0 0 1.3rem; padding: 0 1.2rem; list-style: none; }
+    .review-list li { padding: 1rem 0; }
+    .review-list li + li { border-top: 1px solid #e0dadc; }
+    .review-list h3 { font-size: 1.02rem; margin: 0 0 .3rem; }
+    .review-list p { margin: .2rem 0; }
+    .review-list p strong { display: block; color: var(--muted); font-size: .82rem; }
+    .review-list .retry { margin-top:.65rem; }
+    .review-list .first { color: var(--muted); }
+    .review-list .outcome { color: #35323a; }
+    .text-practice { max-width:46rem; padding:0 0 2rem; }
+    .text-practice h2 { margin:1.6rem 0 .5rem; }
+    .text-practice h3 { font-size:1.05rem; margin:1rem 0 .5rem; }
+    .text-practice blockquote { border-left:.2rem solid var(--line); padding-left:.7rem; }
+    .text-practice details { border:1px solid var(--line); background:var(--panel); border-radius:.4rem; padding:.7rem 1rem; margin:.5rem 0; }
+    .text-practice summary { cursor:pointer; font-weight:600; }
+    .text-practice summary:focus-visible { outline:3px solid var(--focus); outline-offset:3px; }
+    @media (max-width: 47rem) {
+      .wrap { width: min(100% - 2rem, 40rem); }
+      .layout { grid-template-columns: 1fr; gap: 1.15rem; }
+      .tracker { margin-top:.8rem; }
+      .brief h2 { margin-bottom: .9rem; }
+      .brief figure { margin-top:1rem; padding-top:.8rem; }
+      .owner { gap:.5rem; } .owner span { padding-left:.5rem; }
+    }
+    @media (max-width: 26rem) {
+      .owner { display: block; } .owner span { display: block; border: 0; padding:0; }
+      .intro h1 { font-size:2.38rem; } .intro p { font-size:1rem; }
+      .response { padding:0; }
+    }
+    @media print {
+      .mast, .tracker, button, .skip { display:none; }
+      .wrap { width:100%; } .intro { padding:.5rem 0; } .brief { background:white; color:black; border:1px solid #666; }
+      .call-count, .brief h3, .brief figcaption { color:black; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to exercise</a>
+  <header class="mast">
+    <div class="wrap">
+      <div class="owner"><strong>Sahar Eslami</strong><span>Learning portfolio</span></div>
+      <button type="button" id="restart" class="reset" hidden>Start over</button>
+    </div>
+  </header>
+  <main id="main" class="wrap" tabindex="-1">
+    <div class="intro">
+      <h1>Opening an interpreted call</h1>
+      <p>You’re the interpreter for two fictional clients. Read each client’s instructions and choose what you would say or do.</p>
+    </div>
+    <noscript><div class="text-practice"><p>Expand a response to hear from the staff member. After each reply, try another response or continue to the next decision.</p>
+<section><h2>1. Choose your opening</h2><p><strong>Call 1 of 2 · Community centre</strong></p>
+<h3>Client’s opening instructions</h3><p>After introducing yourself, ask which service desk is making the call. The centre uses this detail to file the call record.</p><h3>Staff member</h3><blockquote>“Hi, I’ve got someone here who needs an interpreter.”</blockquote>
+<h3>What would you say first?</h3>
+<details><summary>“Hello, I’m the interpreter. What can I help you with today?”</summary><p><strong>The staff member replies</strong></p><blockquote>“It’s about our evening program. Where should I start?”</blockquote><p>You’ve opened the conversation, but the centre still needs the desk name. You’ll have to interrupt later to get it.</p></details>
+<details><summary>“Hello, I’m the interpreter. Which service desk are you calling from?”</summary><p><strong>The staff member replies</strong></p><blockquote>“I’m calling about the evening program.”</blockquote><p>You asked for the detail the client needs. The reply names a program, so you still have a detail to clarify.</p></details>
+<details><summary>“Hello, I’m the interpreter. May I have your name for the call record?”</summary><p><strong>The staff member replies</strong></p><blockquote>“My name? I’m covering someone else’s desk today.”</blockquote><p>A staff name won’t identify the desk. Asking for it introduces an unnecessary personal detail.</p></details>
+</section>
+<section><h2>2. Clarify the answer</h2><p><strong>Call 1 of 2 · Community centre</strong></p>
+<h3>Service desk field</h3><p>The two available entries are Program registration and Room bookings. Both desks handle evening programs.</p><h3>Staff member</h3><blockquote>“I’m calling about the evening program.”</blockquote>
+<h3>What would you do next?</h3>
+<details><summary>Record Program registration and invite the caller to begin.</summary><p><strong>The staff member replies</strong></p><blockquote>“Actually, I’m trying to book the room for that program.”</blockquote><p>The first entry would file the call under the wrong desk. The activity the caller mentions doesn’t identify who is calling.</p></details>
+<details><summary>Ask for the full name of the evening program.</summary><p><strong>The staff member replies</strong></p><blockquote>“It’s the Wednesday dance program. Does that help?”</blockquote><p>You know more about the program, but either desk could still be involved. Ask a question that distinguishes the two entries.</p></details>
+<details><summary>Ask whether the call is from Program registration or Room bookings.</summary><p><strong>The staff member replies</strong></p><blockquote>“Room bookings. We’re reserving a hall for the program.”</blockquote><p>The caller has identified the desk. You can record Room bookings and invite the conversation to begin.</p></details>
+</section>
+<section><h2>3. Open the next call</h2><p><strong>Call 2 of 2 · Library help desk</strong></p>
+<h3>Client’s opening instructions</h3><p>Introduce yourself as the interpreter and invite the parties to begin.</p><h3>Staff member</h3><blockquote>“Thanks for joining us. We’re ready when you are.”</blockquote>
+<h3>How would you open this call?</h3>
+<details><summary>“Hello, I’m the interpreter. Who would like to begin?”</summary><p><strong>The staff member replies</strong></p><blockquote>“I’ll start. I need help renewing a library card.”</blockquote><p>You followed this client’s opening. The caller can begin without an extra intake question.</p></details>
+<details><summary>“Hello, I’m the interpreter. Which service desk should I record?”</summary><p><strong>The staff member replies</strong></p><blockquote>“Is that something you need from us? We’re here about a library card.”</blockquote><p>The desk question belonged to the community centre. Carrying it into the library call adds an unnecessary step.</p></details>
+<details><summary>“Before we begin, what details am I supposed to collect for your records?”</summary><p><strong>The staff member replies</strong></p><blockquote>“We’re ready to start. Was there something in the instructions?”</blockquote><p>The opening instructions already tell you how to proceed. Asking the caller to restate them delays the conversation.</p></details>
+</section>
+<h2>What to take into the next call</h2><p>At the community centre, the program alone could have sent the record to the wrong desk. Offering the two desk names let the caller clarify. At the library, the client only asked for an introduction and an invitation to begin.</p></div></noscript>
+    <div id="session" hidden>
+      <div class="tracker"><span id="progress-label"></span><progress id="progress" value="1" max="3" aria-labelledby="progress-label"></progress></div>
+      <section id="exercise" class="layout" aria-label="Call simulation">
+        <aside class="brief" aria-labelledby="client">
+          <p class="call-count" id="call-count"></p>
+          <h2 id="client"></h2>
+          <h3 id="instructions-heading"></h3>
+          <p class="instructions" id="instructions"></p>
+          <figure><figcaption>Staff member</figcaption><blockquote id="caller"></blockquote></figure>
+        </aside>
+        <div class="response">
+          <section id="question">
+            <h2 id="ask" tabindex="-1" aria-describedby="client instructions caller"></h2>
+            <div class="choices" id="choices" role="group" aria-labelledby="ask"></div>
+          </section>
+          <section class="feedback" id="feedback" hidden aria-labelledby="feedback-heading">
+            <h2 id="feedback-heading" tabindex="-1">What happens next</h2>
+            <p class="choice-caption">Your choice</p>
+            <p class="selected" id="selected"></p>
+            <figure><figcaption>The staff member replies</figcaption><blockquote id="reply"></blockquote></figure>
+            <p class="effect" id="effect"></p>
+            <button class="primary" type="button" id="decision-action"></button>
+          </section>
+        </div>
+      </section>
+      <section id="result" hidden aria-labelledby="result-heading">
+        <h2 id="result-heading" tabindex="-1">Review your calls</h2>
+        <p id="summary"></p>
+        <ol class="review-list" id="review-list"></ol>
+        <button class="primary" type="button" id="replay">Practise again</button>
+      </section>
+    </div>
+  </main>
+  <script>
+    "use strict";
+    const scenes = [
+  {
+    "slug": "choose-your-opening",
+    "heading": "Choose your opening",
+    "short": "Read the intake prompt",
+    "key": "opening",
+    "place": "Community centre",
+    "call": 1,
+    "promptTitle": "Client’s opening instructions",
+    "brief": "After introducing yourself, ask which service desk is making the call. The centre uses this detail to file the call record.",
+    "voice": "Hi, I’ve got someone here who needs an interpreter.",
+    "ask": "What would you say first?",
+    "options": [
+      {
+        "line": "“Hello, I’m the interpreter. What can I help you with today?”",
+        "reply": "It’s about our evening program. Where should I start?",
+        "note": "You’ve opened the conversation, but the centre still needs the desk name. You’ll have to interrupt later to get it."
+      },
+      {
+        "line": "“Hello, I’m the interpreter. Which service desk are you calling from?”",
+        "reply": "I’m calling about the evening program.",
+        "note": "You asked for the detail the client needs. The reply names a program, so you still have a detail to clarify.",
+        "correct": true
+      },
+      {
+        "line": "“Hello, I’m the interpreter. May I have your name for the call record?”",
+        "reply": "My name? I’m covering someone else’s desk today.",
+        "note": "A staff name won’t identify the desk. Asking for it introduces an unnecessary personal detail."
+      }
+    ]
+  },
+  {
+    "slug": "clarify-the-answer",
+    "heading": "Clarify the answer",
+    "short": "Clarify the desk",
+    "key": "desk",
+    "place": "Community centre",
+    "call": 1,
+    "promptTitle": "Service desk field",
+    "brief": "The two available entries are Program registration and Room bookings. Both desks handle evening programs.",
+    "voice": "I’m calling about the evening program.",
+    "ask": "What would you do next?",
+    "options": [
+      {
+        "line": "Record Program registration and invite the caller to begin.",
+        "reply": "Actually, I’m trying to book the room for that program.",
+        "note": "The first entry would file the call under the wrong desk. The activity the caller mentions doesn’t identify who is calling."
+      },
+      {
+        "line": "Ask for the full name of the evening program.",
+        "reply": "It’s the Wednesday dance program. Does that help?",
+        "note": "You know more about the program, but either desk could still be involved. Ask a question that distinguishes the two entries."
+      },
+      {
+        "line": "Ask whether the call is from Program registration or Room bookings.",
+        "reply": "Room bookings. We’re reserving a hall for the program.",
+        "note": "The caller has identified the desk. You can record Room bookings and invite the conversation to begin.",
+        "correct": true
+      }
+    ]
+  },
+  {
+    "slug": "open-the-next-call",
+    "heading": "Open the next call",
+    "short": "Apply the next client’s instructions",
+    "key": "library",
+    "place": "Library help desk",
+    "call": 2,
+    "promptTitle": "Client’s opening instructions",
+    "brief": "Introduce yourself as the interpreter and invite the parties to begin.",
+    "voice": "Thanks for joining us. We’re ready when you are.",
+    "ask": "How would you open this call?",
+    "options": [
+      {
+        "line": "“Hello, I’m the interpreter. Who would like to begin?”",
+        "reply": "I’ll start. I need help renewing a library card.",
+        "note": "You followed this client’s opening. The caller can begin without an extra intake question.",
+        "correct": true
+      },
+      {
+        "line": "“Hello, I’m the interpreter. Which service desk should I record?”",
+        "reply": "Is that something you need from us? We’re here about a library card.",
+        "note": "The desk question belonged to the community centre. Carrying it into the library call adds an unnecessary step."
+      },
+      {
+        "line": "“Before we begin, what details am I supposed to collect for your records?”",
+        "reply": "We’re ready to start. Was there something in the instructions?",
+        "note": "The opening instructions already tell you how to proceed. Asking the caller to restate them delays the conversation."
+      }
+    ]
+  }
+];
+    const byId = id => document.getElementById(id);
+    const question = byId("question");
+    const feedback = byId("feedback");
+    const nextAction = byId("decision-action");
+    let current = 0;
+    let firstChoices = [];
+
+    function textNode(tag, value, className) {
+      const element = document.createElement(tag);
+      element.textContent = value;
+      if (className) element.className = className;
+      return element;
+    }
+    function showScene(moveFocus) {
+      const scene = scenes[current];
+      byId("exercise").hidden = false;
+      byId("result").hidden = true;
+      question.hidden = false;
+      feedback.hidden = true;
+      byId("restart").hidden = firstChoices.length === 0;
+      byId("progress-label").textContent = "Decision " + (current + 1) + " of " + scenes.length;
+      byId("progress").value = current + 1;
+      byId("call-count").textContent = "Call " + scene.call + " of 2";
+      byId("client").textContent = scene.place;
+      byId("instructions-heading").textContent = scene.promptTitle;
+      byId("instructions").textContent = scene.brief;
+      byId("caller").textContent = "“" + scene.voice + "”";
+      byId("ask").textContent = scene.ask;
+      const choices = byId("choices");
+      choices.replaceChildren();
+      scene.options.forEach((option, index) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "choice";
+        const arrow = textNode("span", "→", "arrow");
+        arrow.setAttribute("aria-hidden", "true");
+        button.append(textNode("span", option.line), arrow);
+        button.addEventListener("click", () => answer(index));
+        choices.append(button);
+      });
+      if (moveFocus) byId("ask").focus();
+    }
+    function answer(index) {
+      const option = scenes[current].options[index];
+      if (firstChoices[current] === undefined) firstChoices[current] = index;
+      byId("selected").textContent = option.line;
+      byId("reply").textContent = "“" + option.reply + "”";
+      byId("effect").textContent = option.note;
+      feedback.dataset.accepted = String(Boolean(option.correct));
+      if (!option.correct) nextAction.textContent = "Try another response";
+      else if (current === scenes.length - 1) nextAction.textContent = "Review my calls";
+      else nextAction.textContent = current === 0 ? "Clarify the answer" : "Take the next call";
+      question.hidden = true;
+      feedback.hidden = false;
+      byId("restart").hidden = false;
+      byId("feedback-heading").focus();
+    }
+    function showReview() {
+      byId("exercise").hidden = true;
+      byId("result").hidden = false;
+      byId("restart").hidden = true;
+      byId("progress-label").textContent = "Exercise complete";
+      byId("progress").value = scenes.length;
+      const list = byId("review-list");
+      list.replaceChildren();
+      let initialMatches = 0;
+      scenes.forEach((scene, index) => {
+        const initial = scene.options[firstChoices[index]];
+        const accepted = scene.options.find(option => option.correct);
+        if (initial.correct) initialMatches += 1;
+        const row = document.createElement("li");
+        const first = textNode("p", "", "first");
+        first.append(textNode("strong", "Your first choice"), document.createTextNode(initial.line));
+        row.append(textNode("h3", (index + 1) + ". " + scene.short), first, textNode("p", initial.note, "outcome"));
+        if (!initial.correct) {
+          const retry = textNode("p", "", "retry");
+          retry.append(textNode("strong", "What worked on retry"), document.createTextNode(accepted.line));
+          row.append(retry);
+        }
+        list.append(row);
+      });
+      byId("summary").textContent = "Your first response followed the client’s instructions in " + initialMatches + " of " + scenes.length + " decisions.";
+      byId("result-heading").focus();
+    }
+    nextAction.addEventListener("click", () => {
+      if (feedback.dataset.accepted !== "true") {
+        showScene(true);
+        return;
+      }
+      if (current === scenes.length - 1) showReview();
+      else {
+        current += 1;
+        showScene(true);
+      }
+    });
+    function restart() {
+      current = 0;
+      firstChoices = [];
+      showScene(true);
+    }
+    byId("restart").addEventListener("click", restart);
+    byId("replay").addEventListener("click", restart);
+    byId("session").hidden = false;
+    showScene(false);
+  </script>
+</body>
+</html>
